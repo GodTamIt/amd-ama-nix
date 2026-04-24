@@ -1,0 +1,14 @@
+result
+result-*
+.direnv/
+
+# AMD sources — never commit, Nix fetches at build time
+.scratch/
+ma35d_sdk_v*_ffmpeg/
+ma35d_sdk_v*_linux_kernel_driver/
+ma35d_sdk_v*_gstreamer/
+ma35d_sdk_v*_xma/
+ma35d_sdk_v*_xrm/
+*.zip
+*.deb
+*.rpm
