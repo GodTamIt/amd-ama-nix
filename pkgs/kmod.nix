@@ -28,28 +28,17 @@ stdenv.mkDerivation (finalAttrs: {
   hardeningDisable = [ "pic" "format" "fortify" "stackprotector" ];
   NIX_CFLAGS_COMPILE = "-Wno-error";
 
-  # AQROOT is referenced from -I flags and only reaches the kernel's sub-make
-  # if explicitly re-exported. `M` is always set by the kernel build to the
-  # module's absolute path, so substitute it in instead.
-  # Two patches:
-  #  1. `$(AQROOT)` → `$(M)`. The outer Makefile sets AQROOT=`pwd` on the
-  #     cmdline, but when the kernel's sub-make re-reads our Kbuild it strips
-  #     that. `$(M)` is always set to the module's absolute path.
-  #  2. `EXTRA_CFLAGS` → `ccflags-y`. Kernel 6.x no longer honours the legacy
-  #     `EXTRA_CFLAGS` name; every define/include AMD adds gets silently
-  #     dropped, surfacing as "undeclared" errors in files gated by
-  #     `#if defined(USE_OSAL)`.
+  # `$(AQROOT)` → `$(M)`. The outer Makefile sets AQROOT=`pwd` on the
+  # cmdline, but when the kernel's sub-make re-reads our Kbuild it strips
+  # that. `$(M)` is always set by the kernel build to the module's absolute
+  # path, so substitute it in instead.
+  #
+  # (As of SDK 1.5.0, AMD's Kbuild uses `ccflags-y` instead of the legacy
+  # `EXTRA_CFLAGS`, guards `MODULE_IMPORT_NS(DMA_BUF)` correctly, and shims
+  # the 6.15/6.16 timer API renames — those patches are no longer needed.)
   postPatch = ''
     substituteInPlace Kbuild \
-      --replace-fail '$(AQROOT)' '$(M)' \
-      --replace-fail 'EXTRA_CFLAGS' 'ccflags-y'
-
-    # AMD guards MODULE_IMPORT_NS(DMA_BUF) with `< 5.15`, but the DMA_BUF
-    # namespace was actually introduced in 5.16. On any modern kernel the
-    # import is mandatory — invert the guard.
-    substituteInPlace transcoder.c \
-      --replace-fail 'LINUX_VERSION_CODE < KERNEL_VERSION(5, 15, 0)' \
-                     'LINUX_VERSION_CODE >= KERNEL_VERSION(5, 16, 0)'
+      --replace-fail '$(AQROOT)' '$(M)'
   '';
 
   preBuild = ''

@@ -4,7 +4,7 @@ stdenvNoCC.mkDerivation {
   pname = "amd-ama-firmware";
   inherit (sources) version;
 
-  src = sources.driver-deb;
+  src = sources.firmware-deb;
 
   nativeBuildInputs = [ dpkg ];
 

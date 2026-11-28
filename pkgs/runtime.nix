@@ -25,9 +25,6 @@ stdenv.mkDerivation {
 
   keepLibs = [
     "libvpi.so"
-    "libOpenVX.so"
-    "libGAL.so"
-    "libVSC.so"
     "liblog_ama.so"
     "libxrm.so.1.6.0"
     "libxrm_interface.so"

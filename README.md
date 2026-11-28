@@ -4,18 +4,20 @@ Nix flake that packages AMD's [Advanced Media Acceleration (AMA) SDK](https://am
 for NixOS — primarily for the [Alveo MA35D](https://www.amd.com/en/products/accelerators/alveo/ma35d.html)
 card.
 
-Tracks SDK release **v1.4.0** (2025-12-17). All binaries are fetched from AMD's
-official apt feed (`packages.xilinx.com/artifactory/debian-packages`); nothing
-is vendored in this repo.
+Tracks SDK release **v1.5.0** (2026-04-24). The SDK zip is fetched from AMD's
+website ([`ma35d_ama_sdk_1.5.0.zip`](https://www.amd.com/content/dam/amd/en/documents/products/adaptive-socs-and-fpgas/guest-resources/2026/sdk/ma35d_ama_sdk_1.5.0.zip))
+and its `.deb`s are unpacked at build time; nothing is vendored in this repo.
+(The old `packages.xilinx.com` apt feed that earlier versions of this flake
+used now returns HTTP 401.)
 
 ## What you get
 
 | Package            | Source                             | Description                                                 |
 | ------------------ | ---------------------------------- | ----------------------------------------------------------- |
-| `amd-ama-firmware` | `amd-ama-driver.deb`               | The 8 `ama_fw_*.bin` blobs that the kernel module loads.    |
+| `amd-ama-firmware` | `amd-ama-firmware.deb`             | The 8 `ama_fw_*.bin` blobs that the kernel module loads.    |
 | `amd-ama-runtime`  | `amd-ama-core.deb`                 | Prebuilt `libvpi`, `libxrm`, headers. Patchelf'd for NixOS. |
 | `amd-ama-kmod`     | `amd-ama-driver.deb` (kmod.tar.gz) | Out-of-tree `ama_transcoder.ko`, built against your kernel. |
-| `amd-ama-ffmpeg`   | `amd-ama-ffmpeg-src.deb`           | FFmpeg 7.1 with AMD's VPE/AMA patches + a full codec set.   |
+| `amd-ama-ffmpeg`   | `amd-ama-ffmpeg-src.deb`           | FFmpeg 8.0 with AMD's VPE/AMA patches + a full codec set.   |
 
 ## Quick start
 
@@ -73,11 +75,11 @@ on top of AMD's AMA plugins:
 
 **Not enabled**:
 
-- `libx265` — nixpkgs ships 4.1 which breaks the API that AMD's FFmpeg 7.1
-  expects. Use `hevc_ama` instead, or add a pinned older x265 via
-  `extraConfigureFlags` + `extraBuildInputs`.
-- `libsvt-av1` — same story, nixpkgs has 3.x with an incompatible signature.
-  Use `av1_ama` or `libaom`.
+- `libx265` — was incompatible with nixpkgs' x265 4.x under AMD's FFmpeg 7.1
+  (SDK 1.4.0); not yet re-tested on FFmpeg 8.0. Use `hevc_ama`, or try
+  enabling it via `extraConfigureFlags` + `extraBuildInputs`.
+- `libsvt-av1` — same story (nixpkgs has SVT-AV1 3.x). Use `av1_ama` or
+  `libaom`.
 - `libfdk-aac` — nonfree, opt-in:
 
   ```nix
@@ -140,18 +142,10 @@ substitution).
 
 ## Kernel support
 
-AMD's driver hasn't been ported past the `from_timer` / `del_timer_sync`
-removals in Linux 6.15/6.16. **The default kernel for this flake is 6.12 LTS.**
-If you build against 6.16+ you'll hit compile errors.
-
-To pin a specific kernel inside your system config:
-
-```nix
-{ config, pkgs, ... }: {
-  boot.kernelPackages = pkgs.linuxPackages_6_12;
-  hardware.amd-ama.enable = true;
-}
-```
+As of SDK 1.5.0, AMD's driver handles the `from_timer` / `del_timer_sync`
+renames from Linux 6.15/6.16. The module builds against whatever
+`boot.kernelPackages` your system uses; it has been compile-tested against
+6.12 LTS, 6.18 (nixpkgs default) and 7.0 (`linuxPackages_latest`).
 
 ## Status
 
@@ -166,13 +160,11 @@ To pin a specific kernel inside your system config:
 
 ## Known quirks the flake handles
 
-- **Kernel `EXTRA_CFLAGS` deprecation** — kernel 6.x dropped the legacy name;
-  AMD's Kbuild still uses it. We `substituteInPlace` it to `ccflags-y` at
-  patch-time.
+- **AMD's CDN rejects curl's user agent** — `amd.com` resets the connection
+  for `curl/…` user agents, so the zip is fetched with a browser-like one.
+  (This is also why it can't be a plain flake input.)
 - **`$(AQROOT)` path capture** — AMD's Kbuild uses `AQROOT` which the kernel's
   inner make doesn't re-export. We swap it for `$(M)`.
-- **`MODULE_IMPORT_NS(DMA_BUF)`** — AMD's source has the version guard
-  inverted; the namespace was introduced in 5.16, not 5.15. Patched.
 - **nixpkgs `apr-1.7.6` missing `-lm`** — `modf` IFUNC fails to resolve at
   `dlopen`, segfaulting `ffmpeg` startup. We override APR with
   `--add-needed libm.so.6`.
@@ -181,8 +173,8 @@ To pin a specific kernel inside your system config:
 
 ```
 pkgs/
-  sources.nix   # pinned upstream URLs + sha256
-  firmware.nix  # extracts /lib/firmware/ama_fw_*.bin from the driver deb
+  sources.nix   # pinned SDK zip URL + hash, unpacked to the .debs
+  firmware.nix  # extracts /lib/firmware/ama_fw_*.bin from the firmware deb
   runtime.nix   # libvpi + closure, patchelf'd
   kmod.nix      # out-of-tree kernel module
   ffmpeg.nix    # FFmpeg build

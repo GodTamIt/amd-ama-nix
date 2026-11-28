@@ -1,9 +1,8 @@
 { lib
 , pkgs
-  # AMD's MA35D driver uses APIs (from_timer, del_timer_sync) that were removed
-  # in kernel 6.16. 6.12 LTS is the most recent supported. Override when building
-  # against your own kernel package set via the NixOS module.
-, linuxPackages ? pkgs.linuxPackages_6_12
+  # Kernel to build `amd-ama-kmod` against for the standalone flake package.
+  # The NixOS module overrides this with `config.boot.kernelPackages`.
+, linuxPackages ? pkgs.linuxPackages
 }:
 
 let

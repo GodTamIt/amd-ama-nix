@@ -1,26 +1,36 @@
-{ fetchurl }:
+{ fetchurl, runCommand, unzrip }:
 let
-  # AMD AMA Video SDK pinned to v1.4.0 (20251217195941).
-  # Feed: https://packages.xilinx.com/artifactory/debian-packages
-  # Docs: https://amd.github.io/ama-sdk/latest/package_feed.html
-  version = "1.4.0-20251217195941";
-  base = "https://packages.xilinx.com/artifactory/debian-packages/pool";
+  # AMD AMA Video SDK pinned to v1.5.0 (20260424092403).
+  # AMD now distributes the SDK as a single zip of .deb/.rpm files; the old
+  # packages.xilinx.com apt feed returns 401.
+  # Docs: https://amd.github.io/ama-sdk/latest/
+  sdkVersion = "1.5.0";
+  version = "${sdkVersion}-20260424092403";
+
+  zip = fetchurl {
+    name = "ma35d_ama_sdk_${sdkVersion}.zip";
+    url = "https://www.amd.com/content/dam/amd/en/documents/products/adaptive-socs-and-fpgas/guest-resources/2026/sdk/ma35d_ama_sdk_${sdkVersion}.zip";
+    # AMD's CDN resets the connection for curl's default user agent
+    # (`curl/x.y Nixpkgs/z`), so present a browser-like one instead.
+    curlOptsList = [ "--user-agent" "Mozilla/5.0" ];
+    hash = "sha256-qxuWz0FDZOcKi1bJqCEnk44YCGZOVwsYQ3tjMRhTkmo=";
+  };
+
+  # Unpack once and keep only the .debs (plus license texts); the .rpm
+  # duplicates are dropped.
+  sdk = runCommand "ma35d-ama-sdk-${version}" { nativeBuildInputs = [ unzrip ]; } ''
+    unzrip ${zip} -d unpacked
+    install -d $out
+    cp unpacked/${sdkVersion}/*.deb unpacked/${sdkVersion}/*.pdf unpacked/${sdkVersion}/*.txt $out/
+  '';
+
+  deb = name: "${sdk}/amd-ama-${name}_${version}.x86_64.deb";
 in
 {
-  inherit version;
+  inherit version sdk;
 
-  core-deb = fetchurl {
-    url = "${base}/amd-ama-core_${version}-amd64.deb";
-    sha256 = "4ee3cb0377d41d3274a383aef63cf1be89a6a09b62ac3a816f342e573b6567b1";
-  };
-
-  driver-deb = fetchurl {
-    url = "${base}/amd-ama-driver_${version}-amd64.deb";
-    sha256 = "15caf03cb086471dab56fd7d271534d06738457b7760b5058a8eea997aaaa6ce";
-  };
-
-  ffmpeg-src-deb = fetchurl {
-    url = "${base}/amd-ama-ffmpeg-src_${version}-amd64.deb";
-    sha256 = "b33cce25f1773ccf4e392daa718d2ac29d220ff67e12415222d305068caf8fac";
-  };
+  core-deb = deb "core";
+  driver-deb = deb "driver";
+  firmware-deb = deb "firmware";
+  ffmpeg-src-deb = "${sdk}/amd-ama-ffmpeg-src_${version}.noarch.deb";
 }
