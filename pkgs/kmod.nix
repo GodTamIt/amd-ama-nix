@@ -1,4 +1,4 @@
-{ lib, stdenv, dpkg, kernel, sources }:
+{ lib, stdenv, dpkg, kernel, kernelModuleMakeFlags, sources }:
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "amd-ama-kmod";
@@ -48,22 +48,22 @@ stdenv.mkDerivation (finalAttrs: {
   # Bypass AMD's top-level Makefile (it forces V=0 and calls make -f Kbuild
   # with its own AQROOT, making it hard to override cflags). We invoke the
   # kernel module build the standard out-of-tree way instead.
-  buildPhase = ''
-    runHook preBuild
-    make -j$NIX_BUILD_CORES V=1 \
-      -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build \
-      M=$PWD \
-      ARCH=${stdenv.hostPlatform.linuxArch} \
-      modules
-    runHook postBuild
-  '';
+  # Go through kbuild for both build and install. `kernelModuleMakeFlags`
+  # carries nixpkgs' `cmd_sign` override (kmodigest), so `modules_install`
+  # emits the per-module `ama_transcoder.ko.cer` that `aggregateModules`
+  # requires — a hand-rolled `install` of the .ko fails the system build.
+  makeFlags = kernelModuleMakeFlags ++ [
+    "-C"
+    "${kernel.dev}/lib/modules/${kernel.modDirVersion}/build"
+    "M=$(PWD)"
+    "V=1"
+    "INSTALL_MOD_PATH=${placeholder "out"}"
+    "INSTALL_MOD_DIR=kernel/drivers/misc"
+    "DEPMOD=true"
+  ];
 
-  installPhase = ''
-    runHook preInstall
-    install -Dm0644 ama_transcoder.ko \
-      $out/lib/modules/${kernel.modDirVersion}/kernel/drivers/misc/ama_transcoder.ko
-    runHook postInstall
-  '';
+  buildFlags = [ "modules" ];
+  installTargets = [ "modules_install" ];
 
   meta = {
     description = "AMD Alveo MA35D transcoder kernel module (ama_transcoder.ko)";
